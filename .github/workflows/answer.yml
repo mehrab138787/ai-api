@@ -1,0 +1,51 @@
+name: Get AI Answer
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: 'سوال شما'
+        required: true
+        type: string
+
+jobs:
+  get_answer:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Call OpenRouter
+        run: |
+          curl -s -X POST https://openrouter.ai/api/v1/chat/completions \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${{ secrets.OPENROUTER_API_KEY }}" \
+            -d '{
+              "model": "openrouter/free",
+              "messages": [{"role": "user", "content": "'"${{ github.event.inputs.prompt }}"'"}]
+            }' > response.json
+          
+          # استخراج متن پاسخ با پایتون (مقاوم در برابر هر کاراکتری)
+          python3 -c '
+import json
+try:
+    with open("response.json") as f:
+        data = json.load(f)
+    answer = data["choices"][0]["message"]["content"]
+    with open("latest.txt", "w", encoding="utf-8") as f:
+        f.write(answer)
+    print("OK")
+except:
+    with open("latest.txt", "w", encoding="utf-8") as f:
+        f.write("خطا در دریافت پاسخ")
+' 
+      - name: Save
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@github.com"
+          git add latest.txt response.json
+          git commit -m "update answer" || echo "no changes"
+          git push
